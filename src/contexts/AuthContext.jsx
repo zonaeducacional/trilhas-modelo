@@ -1,9 +1,8 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
-import { auth } from '../lib/firebase';
-import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from 'firebase/auth';
+import React, { createContext, useContext, useState, useEffect } from 'react';
+import { account } from '../lib/appwrite';
+import { AppwriteException } from 'appwrite';
 
 const AuthContext = createContext();
-
 export const useAuth = () => useContext(AuthContext);
 
 export const AuthProvider = ({ children }) => {
@@ -11,30 +10,26 @@ export const AuthProvider = ({ children }) => {
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
-        const unsubscribe = onAuthStateChanged(auth, (user) => {
-            setCurrentUser(user);
-            setLoading(false);
-        });
-
-        return unsubscribe;
+        account.get()
+            .then(user => setCurrentUser(user))
+            .catch(() => setCurrentUser(null))
+            .finally(() => setLoading(false));
     }, []);
 
-    const login = (email, password) => {
-        return signInWithEmailAndPassword(auth, email, password);
+    const login = async (email, password) => {
+        await account.createEmailPasswordSession(email, password);
+        const user = await account.get();
+        setCurrentUser(user);
+        return user;
     };
 
-    const logout = () => {
-        return signOut(auth);
-    };
-
-    const value = {
-        currentUser,
-        login,
-        logout
+    const logout = async () => {
+        await account.deleteSession('current');
+        setCurrentUser(null);
     };
 
     return (
-        <AuthContext.Provider value={value}>
+        <AuthContext.Provider value={{ currentUser, login, logout, loading }}>
             {!loading && children}
         </AuthContext.Provider>
     );
